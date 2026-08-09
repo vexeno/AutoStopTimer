@@ -1,0 +1,764 @@
+package com.vexeno.autostoptimer.presentation
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.ImageView
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddTask
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.ArrowRight
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.ListAlt
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.vexeno.autostoptimer.domain.model.DurationUnit
+import com.vexeno.autostoptimer.domain.model.ExecutionLog
+import com.vexeno.autostoptimer.domain.model.ExecutorType
+import com.vexeno.autostoptimer.domain.model.InstalledApp
+import com.vexeno.autostoptimer.domain.model.StopTask
+import com.vexeno.autostoptimer.domain.model.TaskStatus
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AutoStopAppScreen(viewModel: MainViewModel) {
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(viewModel.statusMessage) {
+        val message = viewModel.statusMessage
+        if (message.isNotBlank() && message != "准备就绪") {
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
+                title = { Text(text = "AutoStop Timer", fontWeight = FontWeight.Bold) },
+                actions = {
+                    IconButton(onClick = viewModel::refreshAll) {
+                        Icon(imageVector = Icons.Filled.Refresh, contentDescription = "刷新")
+                    }
+                    IconButton(onClick = viewModel::requestShizukuPermission) {
+                        Icon(imageVector = Icons.Filled.Settings, contentDescription = "授权 Shizuku")
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            BottomNavBar(viewModel.selectedTab, viewModel::selectTab)
+        },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+    ) { paddingValues ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Crossfade(
+                targetState = viewModel.selectedTab,
+                animationSpec = tween(durationMillis = 180)
+            ) { selectedTab ->
+                when (selectedTab) {
+                    MainTab.Home -> HomePage(viewModel)
+                    MainTab.Apps -> AppPickerPage(viewModel)
+                    MainTab.Create -> CreateTaskPage(viewModel)
+                    MainTab.Tasks -> TaskListPage(viewModel)
+                    MainTab.Logs -> LogPage(viewModel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomNavBar(selectedTab: MainTab, onSelect: (MainTab) -> Unit) {
+    NavigationBar {
+        MainTab.values().forEach { tab ->
+            NavigationBarItem(
+                selected = tab == selectedTab,
+                onClick = { onSelect(tab) },
+                icon = {
+                    Icon(imageVector = tab.icon, contentDescription = tab.title)
+                },
+                label = { Text(tab.title) }
+            )
+        }
+    }
+}
+
+private val MainTab.icon
+    get() = when (this) {
+        MainTab.Home -> Icons.Filled.Home
+        MainTab.Apps -> Icons.Filled.Apps
+        MainTab.Create -> Icons.Filled.AddTask
+        MainTab.Tasks -> Icons.Filled.ListAlt
+        MainTab.Logs -> Icons.Filled.Timer
+    }
+
+@Composable
+private fun HomePage(viewModel: MainViewModel) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            SystemStatusCard(
+                executor = executorText(viewModel.executorType),
+                shizukuStatus = viewModel.shizukuStatus,
+                onAuthorize = viewModel::requestShizukuPermission
+            )
+        }
+        item {
+            LowPowerBanner("无常驻服务；任务通过 AlarmManager 唤醒，执行后立即退出。")
+        }
+        item {
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { viewModel.selectTab(MainTab.Apps) },
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(vertical = 14.dp)
+            ) {
+                Icon(imageVector = Icons.Filled.Apps, contentDescription = null)
+                Spacer(modifier = Modifier.size(8.dp))
+                Text("选择应用")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LowPowerBanner(text: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Text(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun SystemStatusCard(
+    executor: String,
+    shizukuStatus: String,
+    onAuthorize: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 2.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text("系统服务", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Text("当前执行引擎：$executor", style = MaterialTheme.typography.bodyLarge)
+            Text(shizukuStatus, style = MaterialTheme.typography.bodySmall)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                OutlinedButton(onClick = onAuthorize, shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Filled.Settings, contentDescription = null)
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("授权 Shizuku")
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppPickerPage(viewModel: MainViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextField(
+            modifier = Modifier.fillMaxWidth(),
+            value = viewModel.searchQuery,
+            onValueChange = viewModel::updateSearchQuery,
+            placeholder = { Text("搜索应用名或包名") },
+            leadingIcon = { Icon(imageVector = Icons.Filled.Search, contentDescription = null) },
+            singleLine = true,
+            shape = RoundedCornerShape(28.dp),
+            colors = TextFieldDefaults.textFieldColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent
+            )
+        )
+        Crossfade(
+            targetState = viewModel.isLoadingApps,
+            animationSpec = tween(durationMillis = 180)
+        ) { isLoading ->
+            when {
+                isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                            Text(
+                                text = "正在读取应用列表",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                    }
+                }
+                viewModel.filteredApps.isEmpty() -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        EmptyState("暂无应用，点击刷新重新读取 PackageManager。")
+                        Button(onClick = viewModel::loadApps, shape = RoundedCornerShape(22.dp)) {
+                            Text("刷新应用")
+                        }
+                    }
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(
+                            items = viewModel.filteredApps,
+                            key = { app -> app.packageName }
+                        ) { app ->
+                            AppRow(app = app, onClick = { viewModel.selectApp(app) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CreateTaskPage(viewModel: MainViewModel) {
+    val app = viewModel.selectedApp
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        AppSelectorRow(
+            app = app,
+            onClick = { viewModel.selectTab(MainTab.Apps) }
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                modifier = Modifier.weight(1f),
+                value = viewModel.durationValue,
+                onValueChange = viewModel::updateDurationValue,
+                label = { Text("倒计时") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(16.dp)
+            )
+            DurationUnitRow(viewModel.durationUnit, viewModel::updateDurationUnit)
+        }
+        SwitchRow(
+            title = "到时执行 force-stop",
+            subtitle = "到点后立即停止目标应用",
+            checked = viewModel.actionForceStop,
+            onCheckedChange = viewModel::updateForceStop
+        )
+        SwitchRow(
+            title = "执行后保留通知",
+            subtitle = "保留一条完成提示，便于确认结果",
+            checked = viewModel.actionNotify,
+            onCheckedChange = viewModel::updateNotify
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Button(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            onClick = viewModel::createTask,
+            shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(vertical = 14.dp)
+        ) {
+            Text("保存任务")
+        }
+    }
+}
+
+@Composable
+private fun DurationUnitRow(selected: DurationUnit, onSelect: (DurationUnit) -> Unit) {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        DurationUnit.values().forEach { unit ->
+            val isSelected = unit == selected
+            val colors = if (isSelected) {
+                ButtonDefaults.buttonColors()
+            } else {
+                ButtonDefaults.outlinedButtonColors()
+            }
+            OutlinedButton(
+                modifier = Modifier.height(56.dp),
+                onClick = { onSelect(unit) },
+                shape = RoundedCornerShape(16.dp),
+                colors = colors,
+                contentPadding = PaddingValues(horizontal = 14.dp)
+            ) {
+                Text(unit.label)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppSelectorRow(app: InstalledApp?, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                if (app == null) {
+                    Icon(imageVector = Icons.Filled.Apps, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                } else {
+                    AndroidView(
+                        modifier = Modifier.size(40.dp),
+                        factory = { context ->
+                            ImageView(context).apply { setImageDrawable(app.icon) }
+                        },
+                        update = { imageView -> imageView.setImageDrawable(app.icon) }
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = app?.label ?: "选择目标应用",
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = app?.packageName ?: "点击选择一个要定时停止的应用",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Icon(imageVector = Icons.Filled.ArrowRight, contentDescription = null)
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(
+                modifier = Modifier.scale(0.86f),
+                checked = checked,
+                onCheckedChange = onCheckedChange
+            )
+        }
+    }
+}
+
+@Composable
+private fun TaskListPage(viewModel: MainViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = viewModel::refreshAll, shape = RoundedCornerShape(22.dp)) {
+                Text("刷新状态")
+            }
+        }
+        if (viewModel.tasks.isEmpty()) {
+            EmptyState("暂无定时任务。")
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(
+                    items = viewModel.tasks,
+                    key = { task -> task.id }
+                ) { task ->
+                    TaskCard(
+                        task = task,
+                        onCancel = { viewModel.cancelTask(task) },
+                        onDelete = { viewModel.deleteTask(task) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskCard(task: StopTask, onCancel: () -> Unit, onDelete: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        InfoCard(
+            title = task.appName,
+            body = "${task.packageName}\n${taskStatusText(task.status)} · 触发时间 ${formatTime(task.triggerAtMillis)}\n剩余 ${remainingTimeText(task.triggerAtMillis)}"
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (task.status == TaskStatus.PENDING || task.status == TaskStatus.RUNNING) {
+                OutlinedButton(onClick = onCancel, shape = RoundedCornerShape(22.dp)) {
+                    Text("取消任务")
+                }
+            }
+            OutlinedButton(onClick = onDelete, shape = RoundedCornerShape(22.dp)) {
+                Text("删除记录")
+            }
+        }
+        Text(
+            text = if (task.status == TaskStatus.PENDING || task.status == TaskStatus.RUNNING) {
+                "取消会停止本次倒计时并保留已取消记录；删除会永久移除记录和执行日志。"
+            } else {
+                "删除会永久移除该任务记录和关联的执行日志。"
+            },
+            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
+private fun LogPage(viewModel: MainViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val debugLogText = viewModel.appDebugLogs.joinToString("\n")
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(onClick = {
+                    viewModel.loadLogs()
+                    viewModel.loadAppDebugLogs()
+                }, shape = RoundedCornerShape(22.dp)) {
+                    Text("刷新日志")
+                }
+                if (debugLogText.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = { copyText(context, "应用诊断日志", debugLogText) },
+                        shape = RoundedCornerShape(22.dp)
+                    ) {
+                        Text("复制诊断日志")
+                    }
+                }
+            }
+        }
+        if (viewModel.appDebugLogs.isNotEmpty()) {
+            item {
+                LogCard(
+                    title = "应用诊断日志（可长按选择）",
+                    body = debugLogText,
+                    onCopy = { copyText(context, "应用诊断日志", debugLogText) }
+                )
+            }
+        }
+        if (viewModel.logs.isEmpty()) {
+            item { EmptyState("暂无执行日志。") }
+            if (viewModel.appDebugLogs.isEmpty()) {
+                item { EmptyState("暂无诊断日志。") }
+            }
+        } else {
+            items(viewModel.logs) { log ->
+                val body = "${log.command}\n${if (log.success) "成功" else "失败"}: ${log.errorMessage ?: log.result}"
+                val fullText = "${formatTime(log.timeMillis)} · ${log.executorType.name}\n$body"
+                LogCard(
+                    title = "${formatTime(log.timeMillis)} · ${log.executorType.name}",
+                    body = body,
+                    onCopy = { copyText(context, "执行日志", fullText) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppRow(app: InstalledApp, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        tonalElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            AndroidView(
+                modifier = Modifier.size(40.dp),
+                factory = { context ->
+                    ImageView(context).apply { setImageDrawable(app.icon) }
+                },
+                update = { imageView -> imageView.setImageDrawable(app.icon) }
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = app.label, fontWeight = FontWeight.SemiBold)
+                Text(text = app.packageName, style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(
+                imageVector = Icons.Filled.ArrowRight,
+                contentDescription = "选择应用"
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoCard(title: String, body: String, icon: String = "•") {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        tonalElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = icon,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = body,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogCard(title: String, body: String, onCopy: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp)),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                OutlinedButton(onClick = onCopy, shape = RoundedCornerShape(18.dp)) {
+                    Text("复制这条")
+                }
+            }
+            SelectionContainer {
+                Text(
+                    text = body,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+}
+
+private fun copyText(context: Context, label: String, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+@Composable
+private fun EmptyState(text: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = text, color = MaterialTheme.colorScheme.onBackground)
+    }
+}
+
+private fun executorText(type: ExecutorType): String = when (type) {
+    ExecutorType.ROOT -> "Root 可用：将使用 su -c 执行 am force-stop。"
+    ExecutorType.SHIZUKU -> "Shizuku 可用：将通过 Shizuku 授权进程执行 am force-stop。"
+    ExecutorType.ADB -> "Shell 可用：当前处于 shell UID 环境，可直接执行 am force-stop；普通设备请使用 Root 或 Shizuku。"
+    ExecutorType.NONE -> "无可用执行引擎：请使用 Root 或 Shizuku 以执行 am force-stop。"
+}
+
+private fun taskStatusText(status: TaskStatus): String = when (status) {
+    TaskStatus.PENDING -> "等待中"
+    TaskStatus.RUNNING -> "执行中"
+    TaskStatus.COMPLETED -> "已完成"
+    TaskStatus.FAILED -> "失败"
+    TaskStatus.CANCELLED -> "已取消"
+}
+
+private fun remainingTimeText(triggerAtMillis: Long): String {
+    val remainingMillis = triggerAtMillis - System.currentTimeMillis()
+    if (remainingMillis <= 0L) {
+        return "已到时间"
+    }
+    val totalSeconds = remainingMillis / 1_000L
+    val hours = totalSeconds / 3_600L
+    val minutes = (totalSeconds % 3_600L) / 60L
+    val seconds = totalSeconds % 60L
+    return when {
+        hours > 0 -> "${hours}小时${minutes}分钟"
+        minutes > 0 -> "${minutes}分钟${seconds}秒"
+        else -> "${seconds}秒"
+    }
+}
+
+private fun formatTime(timeMillis: Long): String = SimpleDateFormat(
+    "MM-dd HH:mm:ss",
+    Locale.getDefault()
+).format(Date(timeMillis))

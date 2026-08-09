@@ -1,0 +1,269 @@
+package com.vexeno.autostoptimer.presentation
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.vexeno.autostoptimer.AutoStopTimerApp
+import com.vexeno.autostoptimer.data.repository.InstalledAppRepository
+import com.vexeno.autostoptimer.domain.model.DurationUnit
+import com.vexeno.autostoptimer.domain.model.ExecutionLog
+import com.vexeno.autostoptimer.domain.model.ExecutorType
+import com.vexeno.autostoptimer.domain.model.InstalledApp
+import com.vexeno.autostoptimer.domain.model.StopTask
+import com.vexeno.autostoptimer.domain.model.TaskStatus
+import com.vexeno.autostoptimer.executor.ShizukuExecutor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val appContainer = (application as AutoStopTimerApp).appContainer
+    private val installedAppRepository = InstalledAppRepository(application)
+
+    val apps = mutableStateListOf<InstalledApp>()
+    val tasks = mutableStateListOf<StopTask>()
+    val logs = mutableStateListOf<ExecutionLog>()
+    val appDebugLogs = mutableStateListOf<String>()
+
+    var selectedTab by mutableStateOf(MainTab.Home)
+        private set
+    var executorType by mutableStateOf(ExecutorType.NONE)
+        private set
+    var searchQuery by mutableStateOf("")
+        private set
+    var isLoadingApps by mutableStateOf(false)
+        private set
+    var selectedApp by mutableStateOf<InstalledApp?>(null)
+        private set
+    var durationValue by mutableStateOf("30")
+        private set
+    var durationUnit by mutableStateOf(DurationUnit.MINUTES)
+        private set
+    var actionForceStop by mutableStateOf(true)
+        private set
+    var actionNotify by mutableStateOf(true)
+        private set
+    var statusMessage by mutableStateOf("准备就绪")
+        private set
+    var shizukuStatus by mutableStateOf("正在检测 Shizuku")
+        private set
+
+    val filteredApps: List<InstalledApp>
+        get() = if (searchQuery.isBlank()) {
+            apps
+        } else {
+            apps.filter { app ->
+                app.label.contains(searchQuery, ignoreCase = true) ||
+                    app.packageName.contains(searchQuery, ignoreCase = true)
+            }
+        }
+
+    init {
+        refreshAll()
+    }
+
+    fun selectTab(tab: MainTab) {
+        selectedTab = tab
+        if (tab == MainTab.Apps && apps.isEmpty()) {
+            loadApps()
+        }
+        if (tab == MainTab.Logs) {
+            loadLogs()
+            loadAppDebugLogs()
+        }
+        if (tab == MainTab.Tasks) {
+            loadTasks()
+        }
+    }
+
+    fun updateSearchQuery(query: String) {
+        searchQuery = query
+    }
+
+    fun selectApp(app: InstalledApp) {
+        selectedApp = app
+        selectedTab = MainTab.Create
+        statusMessage = "已选择 ${app.label}"
+    }
+
+    fun updateDurationValue(value: String) {
+        durationValue = value.filter { it.isDigit() }.take(4)
+    }
+
+    fun updateDurationUnit(value: DurationUnit) {
+        durationUnit = value
+    }
+
+    fun updateForceStop(value: Boolean) {
+        actionForceStop = value
+    }
+
+    fun updateNotify(value: Boolean) {
+        actionNotify = value
+    }
+
+    fun requestShizukuPermission() {
+        val requested = appContainer.shizukuExecutor.requestPermissionIfNeeded(ShizukuExecutor.PERMISSION_REQUEST_CODE)
+        statusMessage = if (requested) {
+            "已请求 Shizuku 授权，请在弹窗中允许"
+        } else {
+            appContainer.shizukuExecutor.statusText()
+        }
+        refreshExecutor()
+    }
+
+    fun createTask() {
+        val app = selectedApp ?: run {
+            statusMessage = "请先选择应用"
+            selectedTab = MainTab.Apps
+            return
+        }
+        val duration = durationValue.toLongOrNull()?.coerceAtLeast(1L) ?: run {
+            statusMessage = "请输入有效时长"
+            return
+        }
+        val nowMillis = System.currentTimeMillis()
+        val triggerAtMillis = nowMillis + duration * durationUnit.millisMultiplier
+        val task = StopTask(
+            packageName = app.packageName,
+            appName = app.label,
+            durationMinutes = ((duration * durationUnit.millisMultiplier) / 60_000L).coerceAtLeast(1L).toInt(),
+            triggerAtMillis = triggerAtMillis,
+            createdAtMillis = nowMillis,
+            status = TaskStatus.PENDING,
+            actionForceStop = actionForceStop,
+            actionNotify = actionNotify,
+            executorType = executorType
+        )
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val taskId = appContainer.taskRepository.upsert(task)
+            if (taskId <= 0L) {
+                withContext(Dispatchers.Main) {
+                    statusMessage = "任务保存失败"
+                }
+                return@launch
+            }
+            appContainer.taskScheduler.schedule(taskId, triggerAtMillis)
+            withContext(Dispatchers.Main) {
+                statusMessage = "已创建 ${app.label} 的定时任务"
+                selectedTab = MainTab.Tasks
+                selectedApp = null
+                loadTasks()
+            }
+        }
+    }
+
+    fun cancelTask(task: StopTask) {
+        viewModelScope.launch(Dispatchers.IO) {
+            appContainer.taskExecutionManager.cancelTask(task.id)
+            withContext(Dispatchers.Main) {
+                statusMessage = "已取消 ${task.appName} 的任务"
+                loadTasks()
+            }
+        }
+    }
+
+    fun deleteTask(task: StopTask) {
+        tasks.removeAll { it.id == task.id }
+        statusMessage = "已删除 ${task.appName} 的任务"
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                appContainer.taskExecutionManager.deleteTask(task.id)
+            }
+            if (result.isFailure) {
+                withContext(Dispatchers.Main) {
+                    statusMessage = "删除失败：${result.exceptionOrNull()?.message ?: "未知错误"}"
+                    loadTasks()
+                }
+            }
+        }
+    }
+
+    fun refreshAll() {
+        refreshExecutor()
+        loadTasks()
+        loadLogs()
+        loadAppDebugLogs()
+    }
+
+    fun refreshExecutor() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val type = appContainer.taskExecutionManager.currentExecutorType()
+            val shizukuText = appContainer.shizukuExecutor.statusText()
+            withContext(Dispatchers.Main) {
+                executorType = type
+                shizukuStatus = shizukuText
+            }
+        }
+    }
+
+    fun loadApps() {
+        viewModelScope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.Main) {
+                isLoadingApps = true
+            }
+            try {
+                val result = installedAppRepository.getLaunchableApps()
+                withContext(Dispatchers.Main) {
+                    apps.clear()
+                    apps.addAll(result)
+                }
+            } finally {
+                withContext(Dispatchers.Main) {
+                    isLoadingApps = false
+                }
+            }
+        }
+    }
+
+    fun loadTasks() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching { appContainer.taskRepository.getAll() }
+            withContext(Dispatchers.Main) {
+                result.onSuccess { loadedTasks ->
+                    tasks.clear()
+                    tasks.addAll(loadedTasks)
+                }.onFailure { throwable ->
+                    tasks.clear()
+                    statusMessage = "任务加载失败：${throwable.message ?: "未知错误"}"
+                }
+            }
+        }
+    }
+
+    fun loadLogs() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = appContainer.executionLogRepository.getRecent()
+            withContext(Dispatchers.Main) {
+                logs.clear()
+                logs.addAll(result)
+            }
+        }
+    }
+
+    fun loadAppDebugLogs() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching { appContainer.appDebugLogStore.readRecent() }
+            withContext(Dispatchers.Main) {
+                appDebugLogs.clear()
+                appDebugLogs.addAll(result.getOrDefault(emptyList()))
+                if (result.isFailure) {
+                    statusMessage = "诊断日志读取失败：${result.exceptionOrNull()?.message ?: "未知错误"}"
+                }
+            }
+        }
+    }
+}
+
+enum class MainTab(val title: String) {
+    Home("首页"),
+    Apps("应用"),
+    Create("创建"),
+    Tasks("任务"),
+    Logs("日志")
+}
