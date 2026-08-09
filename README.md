@@ -18,10 +18,7 @@
 | --- | --- | --- |
 | 1 | **Root** | 设备已 Root，通过 `su -c am force-stop` 执行。 |
 | 2 | **Shizuku** | 已安装并运行 [Shizuku](https://shizuku.rikka.app/) 且授权本应用，通过 Shizuku 授权进程执行。 |
-| 3 | **ADB（仅 shell UID）** | 仅当本应用以 **shell UID（2000）** 运行时可用，直接执行 `am force-stop`。普通安装环境不可用。 |
-| 4 | **无权限** | 上述都不可用时，任务无法执行，会标记为失败。 |
-
-> 关于「ADB 模式」：它**不是**「电脑连手机 adb 远程停 App」。那种方式执行命令的是手机上的 adb daemon（shell 身份），需要电脑一直插着在线，无法做到手机本地无人值守。本应用的 ADB 分支只针对极少数“应用以 shell 身份运行”的环境做诚实保留；普通设备实际靠 **Root 或 Shizuku** 驱动 force-stop —— 而这俩本质上就是“把 shell 特权搬进手机本机、可无人值守”，等价于你想达到的效果。
+| 3 | **无权限** | 上述都不可用时，任务无法执行，会标记为失败。 |
 
 ### 功能
 
@@ -67,7 +64,7 @@ app/src/main/java/com/vexeno/autostoptimer/
 ├─ MainActivity.kt              # Compose 入口
 ├─ app/                         # AppContainer、调试日志
 ├─ domain/                      # 接口与模型（CommandExecutor、ExecResult、StopTask...）
-├─ executor/                    # 执行器实现（Root / Shizuku / Adb / Resolver / ShellRunner）
+├─ executor/                    # 执行器实现（Root / Shizuku / Resolver / ShellRunner）
 ├─ scheduler/                   # AlarmManager 调度与任务执行管理
 ├─ receiver/                    # 触发接收器、开机恢复
 ├─ data/                        # SQLite 仓库与 DBHelper

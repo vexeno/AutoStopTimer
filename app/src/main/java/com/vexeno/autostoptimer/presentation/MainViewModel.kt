@@ -221,6 +221,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun refreshApps() {
+        viewModelScope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.Main) {
+                isLoadingApps = true
+            }
+            try {
+                val result = installedAppRepository.getLaunchableApps(force = true)
+                withContext(Dispatchers.Main) {
+                    apps.clear()
+                    apps.addAll(result)
+                }
+            } finally {
+                withContext(Dispatchers.Main) {
+                    isLoadingApps = false
+                }
+            }
+        }
+    }
+
     fun loadTasks() {
         viewModelScope.launch(Dispatchers.IO) {
             val result = runCatching { appContainer.taskRepository.getAll() }

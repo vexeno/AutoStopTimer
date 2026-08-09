@@ -8,7 +8,11 @@ class InstalledAppRepository(context: Context) {
     private val appContext = context.applicationContext
     private val packageManager = appContext.packageManager
 
-    fun getLaunchableApps(): List<InstalledApp> {
+    @Volatile
+    private var cached: List<InstalledApp>? = null
+
+    fun getLaunchableApps(force: Boolean = false): List<InstalledApp> {
+        cached?.let { if (!force) return it }
         val launchIntentPackages = packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
             .asSequence()
             .filter { packageManager.getLaunchIntentForPackage(it.packageName) != null }
@@ -22,7 +26,7 @@ class InstalledAppRepository(context: Context) {
             }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
             .toList()
-
+        cached = launchIntentPackages
         return launchIntentPackages
     }
 }

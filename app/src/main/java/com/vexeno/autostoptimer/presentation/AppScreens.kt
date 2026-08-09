@@ -574,7 +574,7 @@ private fun LogPage(viewModel: MainViewModel) {
                 item { EmptyState("暂无诊断日志。") }
             }
         } else {
-            items(viewModel.logs) { log ->
+            items(viewModel.logs, key = { it.id }) { log ->
                 val body = "${log.command}\n${if (log.success) "成功" else "失败"}: ${log.errorMessage ?: log.result}"
                 val fullText = "${formatTime(log.timeMillis)} · ${log.executorType.name}\n$body"
                 LogCard(
@@ -730,8 +730,7 @@ private fun EmptyState(text: String) {
 private fun executorText(type: ExecutorType): String = when (type) {
     ExecutorType.ROOT -> "Root 可用：将使用 su -c 执行 am force-stop。"
     ExecutorType.SHIZUKU -> "Shizuku 可用：将通过 Shizuku 授权进程执行 am force-stop。"
-    ExecutorType.ADB -> "Shell 可用：当前处于 shell UID 环境，可直接执行 am force-stop；普通设备请使用 Root 或 Shizuku。"
-    ExecutorType.NONE -> "无可用执行引擎：请使用 Root 或 Shizuku 以执行 am force-stop。"
+    ExecutorType.NONE -> "无可用执行引擎：请在具备 Root 的设备上运行，或安装并授权 Shizuku。"
 }
 
 private fun taskStatusText(status: TaskStatus): String = when (status) {

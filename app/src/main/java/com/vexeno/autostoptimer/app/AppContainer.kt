@@ -6,7 +6,6 @@ import com.vexeno.autostoptimer.data.repository.SQLiteExecutionLogRepository
 import com.vexeno.autostoptimer.data.repository.SQLiteTaskRepository
 import com.vexeno.autostoptimer.data.repository.TaskRepository
 import com.vexeno.autostoptimer.domain.executor.CommandExecutor
-import com.vexeno.autostoptimer.executor.AdbExecutor
 import com.vexeno.autostoptimer.executor.ExecutorResolver
 import com.vexeno.autostoptimer.executor.RootExecutor
 import com.vexeno.autostoptimer.executor.ShizukuExecutor
@@ -26,8 +25,7 @@ class AppContainer(
     val shizukuExecutor = ShizukuExecutor(debugLogStore)
     private val executors: List<CommandExecutor> = listOf(
         RootExecutor(),
-        shizukuExecutor,
-        AdbExecutor(debugLogStore)
+        shizukuExecutor
     )
     val executorResolver: ExecutorResolver = ExecutorResolver(executors)
     val taskExecutionManager: TaskExecutionManager = TaskExecutionManager(
