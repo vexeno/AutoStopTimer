@@ -1,6 +1,7 @@
 package com.vexeno.autostoptimer.app
 
 import android.content.Context
+import com.vexeno.autostoptimer.BuildConfig
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -14,11 +15,13 @@ class AppDebugLogStore(context: Context) {
 
     @Synchronized
     fun append(message: String) {
+        if (!BuildConfig.DEBUG) return
         logFile.appendText("${formatNow()} $message\n")
     }
 
     @Synchronized
     fun appendThrowable(prefix: String, throwable: Throwable) {
+        if (!BuildConfig.DEBUG) return
         val writer = StringWriter()
         throwable.printStackTrace(PrintWriter(writer))
         logFile.appendText("${formatNow()} $prefix\n${writer}\n")
