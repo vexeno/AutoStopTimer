@@ -22,6 +22,7 @@ class AppContainer(
     val executionLogRepository: ExecutionLogRepository = SQLiteExecutionLogRepository(appContext)
     val taskScheduler: TaskScheduler = TaskScheduler(appContext)
     val appDebugLogStore: AppDebugLogStore = debugLogStore
+    val appThemeStore: AppThemeStore = AppThemeStore(appContext)
     val shizukuExecutor = ShizukuExecutor(debugLogStore)
     private val executors: List<CommandExecutor> = listOf(
         RootExecutor(),

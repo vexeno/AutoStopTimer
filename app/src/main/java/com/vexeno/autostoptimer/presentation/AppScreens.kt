@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -32,12 +34,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -76,6 +78,8 @@ import com.vexeno.autostoptimer.domain.model.ExecutorType
 import com.vexeno.autostoptimer.domain.model.InstalledApp
 import com.vexeno.autostoptimer.domain.model.StopTask
 import com.vexeno.autostoptimer.domain.model.TaskStatus
+import com.vexeno.autostoptimer.presentation.theme.ThemePreset
+import com.vexeno.autostoptimer.presentation.theme.presetPrimaryColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -101,8 +105,8 @@ fun AutoStopAppScreen(viewModel: MainViewModel) {
                     IconButton(onClick = viewModel::refreshAll) {
                         Icon(imageVector = Icons.Filled.Refresh, contentDescription = "刷新")
                     }
-                    IconButton(onClick = viewModel::requestShizukuPermission) {
-                        Icon(imageVector = Icons.Filled.Settings, contentDescription = "授权 Shizuku")
+                    IconButton(onClick = { viewModel.selectTab(MainTab.Settings) }) {
+                        Icon(imageVector = Icons.Filled.Settings, contentDescription = "设置")
                     }
                 }
             )
@@ -127,7 +131,7 @@ fun AutoStopAppScreen(viewModel: MainViewModel) {
                     MainTab.Apps -> AppPickerPage(viewModel)
                     MainTab.Create -> CreateTaskPage(viewModel)
                     MainTab.Tasks -> TaskListPage(viewModel)
-                    MainTab.Logs -> LogPage(viewModel)
+                    MainTab.Settings -> SettingsPage(viewModel)
                 }
             }
         }
@@ -156,7 +160,7 @@ private val MainTab.icon
         MainTab.Apps -> Icons.Filled.Apps
         MainTab.Create -> Icons.Filled.AddTask
         MainTab.Tasks -> Icons.Filled.ListAlt
-        MainTab.Logs -> Icons.Filled.Timer
+        MainTab.Settings -> Icons.Filled.Settings
     }
 
 @Composable
@@ -533,48 +537,122 @@ private fun TaskCard(task: StopTask, onCancel: () -> Unit, onDelete: () -> Unit)
 }
 
 @Composable
+private fun SettingsPage(viewModel: MainViewModel) {
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column {
+            Text(
+                text = "主题色",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.size(4.dp))
+            Text(
+                text = "选择一套柔和配色，立即生效。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.size(12.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                ThemePreset.values().forEach { preset ->
+                    ColorSwatch(
+                        preset = preset,
+                        selected = preset == viewModel.themeKey,
+                        onClick = { viewModel.setTheme(preset) }
+                    )
+                }
+            }
+        }
+        SystemStatusCard(
+            executor = executorText(viewModel.executorType),
+            shizukuStatus = viewModel.shizukuStatus,
+            onAuthorize = viewModel::requestShizukuPermission
+        )
+        Text(
+            text = "日志",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        LogPage(viewModel)
+    }
+}
+
+@Composable
+private fun ColorSwatch(
+    preset: ThemePreset,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val color = presetPrimaryColor(preset)
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(color)
+            .then(
+                if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (selected) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = "已选 ${preset.label}",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun LogPage(viewModel: MainViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val debugLogText = viewModel.appDebugLogs.joinToString("\n")
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(onClick = {
-                    viewModel.loadLogs()
-                    viewModel.loadAppDebugLogs()
-                }, shape = RoundedCornerShape(22.dp)) {
-                    Text("刷新日志")
-                }
-                if (debugLogText.isNotBlank()) {
-                    OutlinedButton(
-                        onClick = { copyText(context, "应用诊断日志", debugLogText) },
-                        shape = RoundedCornerShape(22.dp)
-                    ) {
-                        Text("复制诊断日志")
-                    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(onClick = {
+                viewModel.loadLogs()
+                viewModel.loadAppDebugLogs()
+            }, shape = RoundedCornerShape(22.dp)) {
+                Text("刷新日志")
+            }
+            if (debugLogText.isNotBlank()) {
+                OutlinedButton(
+                    onClick = { copyText(context, "应用诊断日志", debugLogText) },
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Text("复制诊断日志")
                 }
             }
         }
         if (viewModel.appDebugLogs.isNotEmpty()) {
-            item {
-                LogCard(
-                    title = "应用诊断日志（可长按选择）",
-                    body = debugLogText,
-                    onCopy = { copyText(context, "应用诊断日志", debugLogText) }
-                )
-            }
+            LogCard(
+                title = "应用诊断日志（可长按选择）",
+                body = debugLogText,
+                onCopy = { copyText(context, "应用诊断日志", debugLogText) }
+            )
         }
         if (viewModel.logs.isEmpty()) {
-            item { EmptyState("暂无执行日志。") }
+            EmptyState("暂无执行日志。")
             if (viewModel.appDebugLogs.isEmpty()) {
-                item { EmptyState("暂无诊断日志。") }
+                EmptyState("暂无诊断日志。")
             }
         } else {
-            items(viewModel.logs, key = { it.id }) { log ->
+            viewModel.logs.forEach { log ->
                 val body = "${log.command}\n${if (log.success) "成功" else "失败"}: ${log.errorMessage ?: log.result}"
                 val fullText = "${formatTime(log.timeMillis)} · ${log.executorType.name}\n$body"
                 LogCard(

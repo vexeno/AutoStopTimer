@@ -25,7 +25,7 @@
 - 选择已安装应用作为目标，设置时长（秒/分钟/小时）与倒计时触发时间。
 - 两个动作开关：执行 `force-stop`、停止后发送通知。
 - 任务列表查看状态（等待/执行中/完成/失败/取消）。
-- 执行日志页查看每次执行的实际命令、输出与失败原因。
+- 设置页可切换柔和预设主题色，并查看执行日志与诊断日志。
 - 开机后自动恢复未触发的任务并重新调度。
 
 ## 构建
@@ -45,7 +45,7 @@ gradlew.bat assembleDebug      # Windows
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-> minSdk 26，targetSdk 34，versionName `0.1.0`。
+> minSdk 26，targetSdk 34，versionName `0.3.0`。
 
 ## 技术栈
 
@@ -62,13 +62,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 app/src/main/java/com/vexeno/autostoptimer/
 ├─ AutoStopTimerApp.kt          # Application 入口
 ├─ MainActivity.kt              # Compose 入口
-├─ app/                         # AppContainer、调试日志
+├─ app/                         # AppContainer、调试日志、主题偏好存储
 ├─ domain/                      # 接口与模型（CommandExecutor、ExecResult、StopTask...）
 ├─ executor/                    # 执行器实现（Root / Shizuku / Resolver / ShellRunner）
 ├─ scheduler/                   # AlarmManager 调度与任务执行管理
 ├─ receiver/                    # 触发接收器、开机恢复
 ├─ data/                        # SQLite 仓库与 DBHelper
-└─ presentation/                # Compose UI 与 ViewModel、主题
+└─ presentation/                # Compose UI、ViewModel 与主题预设
 ```
 
 ## 隐私

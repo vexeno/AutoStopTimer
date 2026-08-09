@@ -16,6 +16,7 @@ import com.vexeno.autostoptimer.domain.model.InstalledApp
 import com.vexeno.autostoptimer.domain.model.StopTask
 import com.vexeno.autostoptimer.domain.model.TaskStatus
 import com.vexeno.autostoptimer.executor.ShizukuExecutor
+import com.vexeno.autostoptimer.presentation.theme.ThemePreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,6 +52,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var shizukuStatus by mutableStateOf("正在检测 Shizuku")
         private set
+    var themeKey by mutableStateOf(ThemePreset.DEFAULT)
+        private set
 
     val filteredApps: List<InstalledApp>
         get() = if (searchQuery.isBlank()) {
@@ -63,6 +66,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
     init {
+        themeKey = appContainer.appThemeStore.getCurrent()
         refreshAll()
     }
 
@@ -71,13 +75,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (tab == MainTab.Apps && apps.isEmpty()) {
             loadApps()
         }
-        if (tab == MainTab.Logs) {
+        if (tab == MainTab.Settings) {
             loadLogs()
             loadAppDebugLogs()
         }
         if (tab == MainTab.Tasks) {
             loadTasks()
         }
+    }
+
+    fun setTheme(preset: ThemePreset) {
+        themeKey = preset
+        appContainer.appThemeStore.setCurrent(preset)
     }
 
     fun updateSearchQuery(query: String) {
@@ -284,5 +293,5 @@ enum class MainTab(val title: String) {
     Apps("应用"),
     Create("创建"),
     Tasks("任务"),
-    Logs("日志")
+    Settings("设置")
 }
