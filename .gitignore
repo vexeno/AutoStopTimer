@@ -1,6 +1,7 @@
 *.iml
 .gradle
 /.idea/
+/AGENTS.md
 /local.properties
 local.properties
 /keystore.properties
