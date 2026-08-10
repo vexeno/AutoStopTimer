@@ -36,6 +36,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var searchQuery by mutableStateOf("")
         private set
+    var appScopeFilter by mutableStateOf(AppScopeFilter.ALL)
+        private set
     var isLoadingApps by mutableStateOf(false)
         private set
     var selectedApp by mutableStateOf<InstalledApp?>(null)
@@ -56,12 +58,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     val filteredApps: List<InstalledApp>
-        get() = if (searchQuery.isBlank()) {
-            apps
-        } else {
-            apps.filter { app ->
-                app.label.contains(searchQuery, ignoreCase = true) ||
-                    app.packageName.contains(searchQuery, ignoreCase = true)
+        get() {
+            val query = searchQuery.trim()
+            return apps.filter { app ->
+                val matchesScope = when (appScopeFilter) {
+                    AppScopeFilter.ALL -> true
+                    AppScopeFilter.USER -> !app.isSystemApp
+                    AppScopeFilter.SYSTEM -> app.isSystemApp
+                }
+                val matchesQuery = query.isBlank() ||
+                    app.label.contains(query, ignoreCase = true) ||
+                    app.packageName.contains(query, ignoreCase = true)
+                matchesScope && matchesQuery
             }
         }
 
@@ -91,6 +99,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateSearchQuery(query: String) {
         searchQuery = query
+    }
+
+    fun updateAppScopeFilter(filter: AppScopeFilter) {
+        appScopeFilter = filter
     }
 
     fun selectApp(app: InstalledApp) {
@@ -217,7 +229,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isLoadingApps = true
             }
             try {
-                val result = installedAppRepository.getLaunchableApps()
+                val result = installedAppRepository.getInstalledApps()
                 withContext(Dispatchers.Main) {
                     apps.clear()
                     apps.addAll(result)
@@ -236,7 +248,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isLoadingApps = true
             }
             try {
-                val result = installedAppRepository.getLaunchableApps(force = true)
+                val result = installedAppRepository.getInstalledApps(force = true)
                 withContext(Dispatchers.Main) {
                     apps.clear()
                     apps.addAll(result)
@@ -294,4 +306,10 @@ enum class MainTab(val title: String) {
     Create("创建"),
     Tasks("任务"),
     Settings("设置")
+}
+
+enum class AppScopeFilter(val title: String) {
+    ALL("全部"),
+    USER("用户应用"),
+    SYSTEM("系统应用")
 }

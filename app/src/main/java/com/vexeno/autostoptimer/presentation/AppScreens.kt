@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.ImageView
+import com.vexeno.autostoptimer.BuildConfig
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -63,7 +64,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -266,6 +270,15 @@ private fun AppPickerPage(viewModel: MainViewModel) {
                 disabledIndicatorColor = Color.Transparent
             )
         )
+        AppScopeFilterRow(
+            selected = viewModel.appScopeFilter,
+            onSelect = viewModel::updateAppScopeFilter
+        )
+        Text(
+            text = "系统应用也可选择；停止系统应用可能影响蓝牙、通知或系统功能。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Crossfade(
             targetState = viewModel.isLoadingApps,
             animationSpec = tween(durationMillis = 180)
@@ -293,8 +306,8 @@ private fun AppPickerPage(viewModel: MainViewModel) {
                 }
                 viewModel.filteredApps.isEmpty() -> {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        EmptyState("暂无应用，点击刷新重新读取 PackageManager。")
-                        Button(onClick = viewModel::loadApps, shape = RoundedCornerShape(22.dp)) {
+                        EmptyState("没有匹配当前搜索和筛选的应用。")
+                        Button(onClick = viewModel::refreshApps, shape = RoundedCornerShape(22.dp)) {
                             Text("刷新应用")
                         }
                     }
@@ -312,6 +325,30 @@ private fun AppPickerPage(viewModel: MainViewModel) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppScopeFilterRow(selected: AppScopeFilter, onSelect: (AppScopeFilter) -> Unit) {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        AppScopeFilter.values().forEach { filter ->
+            val colors = if (filter == selected) {
+                ButtonDefaults.buttonColors()
+            } else {
+                ButtonDefaults.outlinedButtonColors()
+            }
+            OutlinedButton(
+                onClick = { onSelect(filter) },
+                shape = RoundedCornerShape(18.dp),
+                colors = colors,
+                contentPadding = PaddingValues(horizontal = 14.dp)
+            ) {
+                Text(filter.title)
             }
         }
     }
@@ -434,7 +471,8 @@ private fun AppSelectorRow(app: InstalledApp?, onClick: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = app?.packageName ?: "点击选择一个要定时停止的应用",
+                    text = app?.let { appTypeText(it) + " · " + it.packageName }
+                        ?: "点击选择一个要定时停止的应用",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -538,6 +576,17 @@ private fun TaskCard(task: StopTask, onCancel: () -> Unit, onDelete: () -> Unit)
 
 @Composable
 private fun SettingsPage(viewModel: MainViewModel) {
+    var logView: LogView? by remember { mutableStateOf(null) }
+
+    if (logView != null) {
+        LogDetailPage(
+            viewModel = viewModel,
+            view = logView!!,
+            onBack = { logView = null }
+        )
+        return
+    }
+
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -575,12 +624,193 @@ private fun SettingsPage(viewModel: MainViewModel) {
             shizukuStatus = viewModel.shizukuStatus,
             onAuthorize = viewModel::requestShizukuPermission
         )
+        AboutCard()
         Text(
             text = "日志",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
         )
-        LogPage(viewModel)
+        LogEntryCard(
+            title = "执行日志",
+            subtitle = "查看每次 force-stop 的实际命令与结果",
+            count = viewModel.logs.size,
+            onClick = { logView = LogView.EXECUTION }
+        )
+        LogEntryCard(
+            title = "诊断日志",
+            subtitle = "查看应用运行期的诊断输出（仅 Debug 包）",
+            count = viewModel.appDebugLogs.size,
+            onClick = { logView = LogView.DEBUG }
+        )
+    }
+}
+
+@Composable
+private fun AboutCard() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "关于",
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                text = "AutoStop Timer 是一个纯本地倒计时停用工具，到点后通过 Root 或 Shizuku 执行 force-stop。无网络、无广告、无分析，不收集用户数据。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "版本：${BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "仓库：https://github.com/vexeno/AutoStopTimer",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+enum class LogView { EXECUTION, DEBUG }
+
+@Composable
+private fun LogEntryCard(
+    title: String,
+    subtitle: String,
+    count: Int,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Icon(imageVector = Icons.Filled.ArrowRight, contentDescription = null)
+        }
+    }
+}
+
+@Composable
+private fun LogDetailPage(
+    viewModel: MainViewModel,
+    view: LogView,
+    onBack: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val debugLogText = viewModel.appDebugLogs.joinToString("\n")
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedButton(onClick = onBack, shape = RoundedCornerShape(22.dp)) {
+            Text("返回")
+        }
+        Button(
+            onClick = {
+                viewModel.loadLogs()
+                viewModel.loadAppDebugLogs()
+            },
+            shape = RoundedCornerShape(22.dp)
+        ) {
+            Text("刷新")
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        when (view) {
+            LogView.EXECUTION -> {
+                if (viewModel.logs.isNotEmpty()) {
+                    val text = viewModel.logs.joinToString("\n\n") { log ->
+                        val body = "${log.command}\n${if (log.success) "成功" else "失败"}: ${log.errorMessage ?: log.result}"
+                        "${formatTime(log.timeMillis)} · ${log.executorType.name}\n$body"
+                    }
+                    OutlinedButton(
+                        onClick = { copyText(context, "执行日志", text) },
+                        shape = RoundedCornerShape(22.dp)
+                    ) {
+                        Text("全部复制")
+                    }
+                }
+            }
+            LogView.DEBUG -> {
+                if (debugLogText.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = { copyText(context, "应用诊断日志", debugLogText) },
+                        shape = RoundedCornerShape(22.dp)
+                    ) {
+                        Text("复制诊断日志")
+                    }
+                }
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.size(12.dp))
+
+    when (view) {
+        LogView.EXECUTION -> {
+            if (viewModel.logs.isEmpty()) {
+                EmptyState("暂无执行日志。")
+            } else {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    viewModel.logs.forEach { log ->
+                        val body = "${log.command}\n${if (log.success) "成功" else "失败"}: ${log.errorMessage ?: log.result}"
+                        val fullText = "${formatTime(log.timeMillis)} · ${log.executorType.name}\n$body"
+                        LogCard(
+                            title = "${formatTime(log.timeMillis)} · ${log.executorType.name}",
+                            body = body,
+                            onCopy = { copyText(context, "执行日志", fullText) }
+                        )
+                    }
+                }
+            }
+        }
+        LogView.DEBUG -> {
+            if (debugLogText.isBlank()) {
+                EmptyState("暂无诊断日志。")
+            } else {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LogCard(
+                        title = "应用诊断日志（可长按选择）",
+                        body = debugLogText,
+                        onCopy = { copyText(context, "应用诊断日志", debugLogText) }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -615,57 +845,6 @@ private fun ColorSwatch(
 }
 
 @Composable
-private fun LogPage(viewModel: MainViewModel) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val debugLogText = viewModel.appDebugLogs.joinToString("\n")
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(onClick = {
-                viewModel.loadLogs()
-                viewModel.loadAppDebugLogs()
-            }, shape = RoundedCornerShape(22.dp)) {
-                Text("刷新日志")
-            }
-            if (debugLogText.isNotBlank()) {
-                OutlinedButton(
-                    onClick = { copyText(context, "应用诊断日志", debugLogText) },
-                    shape = RoundedCornerShape(22.dp)
-                ) {
-                    Text("复制诊断日志")
-                }
-            }
-        }
-        if (viewModel.appDebugLogs.isNotEmpty()) {
-            LogCard(
-                title = "应用诊断日志（可长按选择）",
-                body = debugLogText,
-                onCopy = { copyText(context, "应用诊断日志", debugLogText) }
-            )
-        }
-        if (viewModel.logs.isEmpty()) {
-            EmptyState("暂无执行日志。")
-            if (viewModel.appDebugLogs.isEmpty()) {
-                EmptyState("暂无诊断日志。")
-            }
-        } else {
-            viewModel.logs.forEach { log ->
-                val body = "${log.command}\n${if (log.success) "成功" else "失败"}: ${log.errorMessage ?: log.result}"
-                val fullText = "${formatTime(log.timeMillis)} · ${log.executorType.name}\n$body"
-                LogCard(
-                    title = "${formatTime(log.timeMillis)} · ${log.executorType.name}",
-                    body = body,
-                    onCopy = { copyText(context, "执行日志", fullText) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun AppRow(app: InstalledApp, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
@@ -690,7 +869,7 @@ private fun AppRow(app: InstalledApp, onClick: () -> Unit) {
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = app.label, fontWeight = FontWeight.SemiBold)
-                Text(text = app.packageName, style = MaterialTheme.typography.bodySmall)
+                Text(text = appTypeText(app) + " · " + app.packageName, style = MaterialTheme.typography.bodySmall)
             }
             Icon(
                 imageVector = Icons.Filled.ArrowRight,
@@ -804,6 +983,8 @@ private fun EmptyState(text: String) {
         Text(text = text, color = MaterialTheme.colorScheme.onBackground)
     }
 }
+
+private fun appTypeText(app: InstalledApp): String = if (app.isSystemApp) "系统" else "用户"
 
 private fun executorText(type: ExecutorType): String = when (type) {
     ExecutorType.ROOT -> "Root 可用：将使用 su -c 执行 am force-stop。"
