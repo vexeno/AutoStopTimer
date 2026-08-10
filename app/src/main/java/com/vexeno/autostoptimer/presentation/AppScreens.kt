@@ -773,74 +773,141 @@ private fun TaskCard(task: StopTask, icon: Drawable, onDelete: () -> Unit) {
 
 @Composable
 private fun SettingsPage(viewModel: MainViewModel) {
-    var logView: LogView? by remember { mutableStateOf(null) }
+    var settingsView: SettingsView? by remember { mutableStateOf(null) }
 
-    if (logView != null) {
-        LogDetailPage(
-            viewModel = viewModel,
-            view = logView!!,
-            onBack = { logView = null }
-        )
-        return
+    when (settingsView) {
+        SettingsView.THEME -> {
+            ThemeSettingsPage(
+                viewModel = viewModel,
+                onBack = { settingsView = null }
+            )
+            return
+        }
+        SettingsView.LOGS -> {
+            LogHubPage(
+                viewModel = viewModel,
+                onBack = { settingsView = null },
+                onOpen = { settingsView = it }
+            )
+            return
+        }
+        SettingsView.EXECUTION_LOG -> {
+            LogDetailPage(
+                viewModel = viewModel,
+                view = LogView.EXECUTION,
+                onBack = { settingsView = SettingsView.LOGS }
+            )
+            return
+        }
+        SettingsView.DEBUG_LOG -> {
+            LogDetailPage(
+                viewModel = viewModel,
+                view = LogView.DEBUG,
+                onBack = { settingsView = SettingsView.LOGS }
+            )
+            return
+        }
+        null -> Unit
     }
 
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Column {
+        SettingsEntryCard(
+            title = "主题色",
+            subtitle = "当前：${viewModel.themeKey.label} · 选择柔和预设主题色",
+            onClick = { settingsView = SettingsView.THEME }
+        )
+        SettingsEntryCard(
+            title = "日志",
+            subtitle = "执行日志与诊断日志",
+            count = viewModel.logs.size + viewModel.appDebugLogs.size,
+            onClick = { settingsView = SettingsView.LOGS }
+        )
+        AboutCard()
+    }
+}
+
+@Composable
+private fun ThemeSettingsPage(viewModel: MainViewModel, onBack: () -> Unit) {
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(onClick = onBack, shape = RoundedCornerShape(22.dp)) {
+                Text("返回")
+            }
             Text(
                 text = "主题色",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            Spacer(modifier = Modifier.size(4.dp))
-            Text(
-                text = "选择一套柔和配色，立即生效。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.size(12.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                ThemePreset.values().forEach { preset ->
-                    ColorSwatch(
-                        preset = preset,
-                        selected = preset == viewModel.themeKey,
-                        onClick = { viewModel.setTheme(preset) }
-                    )
-                }
+        }
+        Text(
+            text = "选择一套柔和配色，立即生效。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            ThemePreset.values().forEach { preset ->
+                ColorSwatch(
+                    preset = preset,
+                    selected = preset == viewModel.themeKey,
+                    onClick = { viewModel.setTheme(preset) }
+                )
             }
         }
-        SystemStatusCard(
-            executor = executorText(viewModel.executorType),
-            shizukuStatus = viewModel.shizukuStatus,
-            onAuthorize = viewModel::requestShizukuPermission
-        )
-        AboutCard()
-        Text(
-            text = "日志",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
-        )
-        LogEntryCard(
+    }
+}
+
+@Composable
+private fun LogHubPage(
+    viewModel: MainViewModel,
+    onBack: () -> Unit,
+    onOpen: (SettingsView) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(onClick = onBack, shape = RoundedCornerShape(22.dp)) {
+                Text("返回")
+            }
+            Text(
+                text = "日志",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        SettingsEntryCard(
             title = "执行日志",
             subtitle = "查看每次 force-stop 的实际命令与结果",
             count = viewModel.logs.size,
-            onClick = { logView = LogView.EXECUTION }
+            onClick = { onOpen(SettingsView.EXECUTION_LOG) }
         )
-        LogEntryCard(
+        SettingsEntryCard(
             title = "诊断日志",
             subtitle = "查看应用运行期的诊断输出（仅 Debug 包）",
             count = viewModel.appDebugLogs.size,
-            onClick = { logView = LogView.DEBUG }
+            onClick = { onOpen(SettingsView.DEBUG_LOG) }
         )
     }
 }
+
+enum class SettingsView { THEME, LOGS, EXECUTION_LOG, DEBUG_LOG }
 
 @Composable
 private fun AboutCard() {
@@ -881,10 +948,10 @@ private fun AboutCard() {
 enum class LogView { EXECUTION, DEBUG }
 
 @Composable
-private fun LogEntryCard(
+private fun SettingsEntryCard(
     title: String,
     subtitle: String,
-    count: Int,
+    count: Int? = null,
     onClick: () -> Unit
 ) {
     Surface(
@@ -904,11 +971,13 @@ private fun LogEntryCard(
                 Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall)
             }
-            Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+            if (count != null) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             Icon(imageVector = Icons.Filled.ArrowRight, contentDescription = null)
         }
     }

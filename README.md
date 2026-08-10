@@ -46,10 +46,11 @@
 
 ## 当前版本
 
-`0.5.2`
+`0.5.3`
 
 ### 最近更新
 
+- `0.5.3`：设置页整理为入口列表，主题色和日志改为二级页面，移除重复的系统服务卡片。
 - `0.5.2`：修复顶部胶囊提示收起时先缩成圆点的问题；创建任务成功后自动跳转任务页。
 - `0.5.1`：替换底部原生 Snackbar 为顶部居中胶囊提示；任务列表去掉已完成状态的重复文案。
 - `0.5.0`：优化最近选择卡片宽度与省略显示；任务列表显示目标 App 图标；状态标签更清晰；合并为“删除任务”单一操作。
@@ -90,7 +91,7 @@ app/build/outputs/apk/release/app-release.apk
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-> minSdk 26，targetSdk 34，versionName `0.5.2`。
+> minSdk 26，targetSdk 34，versionName `0.5.3`。
 
 ## 技术栈
 
