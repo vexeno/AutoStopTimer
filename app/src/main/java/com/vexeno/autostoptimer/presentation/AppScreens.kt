@@ -6,7 +6,12 @@ import android.content.Context
 import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import com.vexeno.autostoptimer.BuildConfig
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -55,8 +60,6 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -74,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +92,7 @@ import com.vexeno.autostoptimer.domain.model.StopTask
 import com.vexeno.autostoptimer.domain.model.TaskStatus
 import com.vexeno.autostoptimer.presentation.theme.ThemePreset
 import com.vexeno.autostoptimer.presentation.theme.presetPrimaryColor
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -95,12 +100,16 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AutoStopAppScreen(viewModel: MainViewModel) {
-    val snackbarHostState = remember { SnackbarHostState() }
+    var visibleMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(viewModel.statusMessage) {
         val message = viewModel.statusMessage
         if (message.isNotBlank() && message != "准备就绪") {
-            snackbarHostState.showSnackbar(message)
+            visibleMessage = message
+            delay(2_000L)
+            if (visibleMessage == message) {
+                visibleMessage = null
+            }
         }
     }
 
@@ -121,8 +130,7 @@ fun AutoStopAppScreen(viewModel: MainViewModel) {
         },
         bottomBar = {
             BottomNavBar(viewModel.selectedTab, viewModel::selectTab)
-        },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        }
     ) { paddingValues ->
         Box(
             modifier = Modifier
@@ -130,6 +138,12 @@ fun AutoStopAppScreen(viewModel: MainViewModel) {
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
+            TopMessagePill(
+                message = visibleMessage,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .zIndex(1f)
+            )
             Crossfade(
                 targetState = viewModel.selectedTab,
                 animationSpec = tween(durationMillis = 180)
@@ -142,6 +156,32 @@ fun AutoStopAppScreen(viewModel: MainViewModel) {
                     MainTab.Settings -> SettingsPage(viewModel)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TopMessagePill(message: String?, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        modifier = modifier,
+        visible = message != null,
+        enter = slideInVertically(initialOffsetY = { -it - 24 }) + fadeIn(),
+        exit = slideOutVertically(targetOffsetY = { -it - 24 }) + fadeOut()
+    ) {
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            tonalElevation = 6.dp
+        ) {
+            Text(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                text = message.orEmpty(),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -709,7 +749,14 @@ private fun StatusPill(status: TaskStatus) {
 private fun TaskCard(task: StopTask, icon: Drawable, onDelete: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TaskHeader(task = task, icon = icon)
-        LowPowerBanner("触发时间 ${formatTime(task.triggerAtMillis)}\n${taskTimingText(task)}")
+        val timingText = taskTimingText(task)
+        LowPowerBanner(
+            if (timingText.isBlank()) {
+                "触发时间 ${formatTime(task.triggerAtMillis)}"
+            } else {
+                "触发时间 ${formatTime(task.triggerAtMillis)}\n$timingText"
+            }
+        )
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1170,9 +1217,9 @@ private fun statusTextColor(status: TaskStatus): Color = when (status) {
 private fun taskTimingText(task: StopTask): String = when (task.status) {
     TaskStatus.PENDING,
     TaskStatus.RUNNING -> "剩余 ${remainingTimeText(task.triggerAtMillis)}"
-    TaskStatus.COMPLETED -> "已完成"
-    TaskStatus.FAILED -> "失败${task.lastError?.let { "：$it" } ?: ""}"
-    TaskStatus.CANCELLED -> "已取消"
+    TaskStatus.FAILED -> task.lastError?.let { "失败：$it" }.orEmpty()
+    TaskStatus.COMPLETED,
+    TaskStatus.CANCELLED -> ""
 }
 
 private fun remainingTimeText(triggerAtMillis: Long): String {
