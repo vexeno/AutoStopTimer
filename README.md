@@ -46,10 +46,11 @@
 
 ## 当前版本
 
-`0.5.4`
+`0.5.5`
 
 ### 最近更新
 
+- `0.5.5`：设置页二级日志支持系统返回键逐级返回；返回按钮改为图标样式。
 - `0.5.4`：主题色恢复在设置页主界面展示；设置子页面增加轻微切换动画；关于里的 GitHub 链接可点击打开。
 - `0.5.3`：设置页整理为入口列表，日志改为二级页面，移除重复的系统服务卡片。
 - `0.5.2`：修复顶部胶囊提示收起时先缩成圆点的问题；创建任务成功后自动跳转任务页。
@@ -92,7 +93,7 @@ app/build/outputs/apk/release/app-release.apk
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-> minSdk 26，targetSdk 34，versionName `0.5.4`。
+> minSdk 26，targetSdk 34，versionName `0.5.5`。
 
 ## 技术栈
 

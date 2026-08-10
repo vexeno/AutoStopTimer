@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,6 +44,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Home
@@ -777,6 +779,15 @@ private fun TaskCard(task: StopTask, icon: Drawable, onDelete: () -> Unit) {
 private fun SettingsPage(viewModel: MainViewModel) {
     var settingsView: SettingsView? by remember { mutableStateOf(null) }
 
+    BackHandler(enabled = settingsView != null) {
+        settingsView = when (settingsView) {
+            SettingsView.EXECUTION_LOG,
+            SettingsView.DEBUG_LOG -> SettingsView.LOGS
+            SettingsView.LOGS -> null
+            null -> null
+        }
+    }
+
     Crossfade(
         targetState = settingsView,
         animationSpec = tween(durationMillis = 180)
@@ -857,8 +868,8 @@ private fun LogHubPage(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedButton(onClick = onBack, shape = RoundedCornerShape(22.dp)) {
-                Text("返回")
+            IconButton(onClick = onBack) {
+                Icon(imageVector = Icons.Filled.ArrowBack, contentDescription = "返回")
             }
             Text(
                 text = "日志",
