@@ -3,6 +3,8 @@ package com.vexeno.autostoptimer.presentation
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import com.vexeno.autostoptimer.BuildConfig
@@ -775,80 +777,45 @@ private fun TaskCard(task: StopTask, icon: Drawable, onDelete: () -> Unit) {
 private fun SettingsPage(viewModel: MainViewModel) {
     var settingsView: SettingsView? by remember { mutableStateOf(null) }
 
-    when (settingsView) {
-        SettingsView.THEME -> {
-            ThemeSettingsPage(
+    Crossfade(
+        targetState = settingsView,
+        animationSpec = tween(durationMillis = 180)
+    ) { view ->
+        when (view) {
+            null -> SettingsHomePage(
                 viewModel = viewModel,
-                onBack = { settingsView = null }
+                onOpenLogs = { settingsView = SettingsView.LOGS }
             )
-            return
-        }
-        SettingsView.LOGS -> {
-            LogHubPage(
+            SettingsView.LOGS -> LogHubPage(
                 viewModel = viewModel,
                 onBack = { settingsView = null },
                 onOpen = { settingsView = it }
             )
-            return
-        }
-        SettingsView.EXECUTION_LOG -> {
-            LogDetailPage(
+            SettingsView.EXECUTION_LOG -> LogDetailPage(
                 viewModel = viewModel,
                 view = LogView.EXECUTION,
                 onBack = { settingsView = SettingsView.LOGS }
             )
-            return
-        }
-        SettingsView.DEBUG_LOG -> {
-            LogDetailPage(
+            SettingsView.DEBUG_LOG -> LogDetailPage(
                 viewModel = viewModel,
                 view = LogView.DEBUG,
                 onBack = { settingsView = SettingsView.LOGS }
             )
-            return
         }
-        null -> Unit
-    }
-
-    Column(
-        modifier = Modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        SettingsEntryCard(
-            title = "主题色",
-            subtitle = "当前：${viewModel.themeKey.label} · 选择柔和预设主题色",
-            onClick = { settingsView = SettingsView.THEME }
-        )
-        SettingsEntryCard(
-            title = "日志",
-            subtitle = "执行日志与诊断日志",
-            count = viewModel.logs.size + viewModel.appDebugLogs.size,
-            onClick = { settingsView = SettingsView.LOGS }
-        )
-        AboutCard()
     }
 }
 
 @Composable
-private fun ThemeSettingsPage(viewModel: MainViewModel, onBack: () -> Unit) {
+private fun SettingsHomePage(viewModel: MainViewModel, onOpenLogs: () -> Unit) {
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedButton(onClick = onBack, shape = RoundedCornerShape(22.dp)) {
-                Text("返回")
-            }
-            Text(
-                text = "主题色",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
+        Text(
+            text = "主题色",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
         Text(
             text = "选择一套柔和配色，立即生效。",
             style = MaterialTheme.typography.bodySmall,
@@ -868,6 +835,13 @@ private fun ThemeSettingsPage(viewModel: MainViewModel, onBack: () -> Unit) {
                 )
             }
         }
+        SettingsEntryCard(
+            title = "日志",
+            subtitle = "执行日志与诊断日志",
+            count = viewModel.logs.size + viewModel.appDebugLogs.size,
+            onClick = onOpenLogs
+        )
+        AboutCard()
     }
 }
 
@@ -907,10 +881,11 @@ private fun LogHubPage(
     }
 }
 
-enum class SettingsView { THEME, LOGS, EXECUTION_LOG, DEBUG_LOG }
+enum class SettingsView { LOGS, EXECUTION_LOG, DEBUG_LOG }
 
 @Composable
 private fun AboutCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -937,6 +912,9 @@ private fun AboutCard() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
+                modifier = Modifier.clickable {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/vexeno/AutoStopTimer")))
+                },
                 text = "仓库：https://github.com/vexeno/AutoStopTimer",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary
