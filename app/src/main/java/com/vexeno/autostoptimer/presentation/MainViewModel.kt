@@ -206,7 +206,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appContainer.taskScheduler.schedule(taskId, triggerAtMillis)
             withContext(Dispatchers.Main) {
                 statusMessage = "已创建 ${app.label} 的定时任务"
-                selectedTab = MainTab.Home
+                selectedTab = MainTab.Tasks
                 selectedApp = null
                 loadTasks()
             }

@@ -100,15 +100,17 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AutoStopAppScreen(viewModel: MainViewModel) {
-    var visibleMessage by remember { mutableStateOf<String?>(null) }
+    var pillMessage by remember { mutableStateOf("") }
+    var isPillVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel.statusMessage) {
         val message = viewModel.statusMessage
         if (message.isNotBlank() && message != "准备就绪") {
-            visibleMessage = message
+            pillMessage = message
+            isPillVisible = true
             delay(2_000L)
-            if (visibleMessage == message) {
-                visibleMessage = null
+            if (pillMessage == message) {
+                isPillVisible = false
             }
         }
     }
@@ -139,7 +141,8 @@ fun AutoStopAppScreen(viewModel: MainViewModel) {
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             TopMessagePill(
-                message = visibleMessage,
+                message = pillMessage,
+                visible = isPillVisible,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .zIndex(1f)
@@ -161,10 +164,10 @@ fun AutoStopAppScreen(viewModel: MainViewModel) {
 }
 
 @Composable
-private fun TopMessagePill(message: String?, modifier: Modifier = Modifier) {
+private fun TopMessagePill(message: String, visible: Boolean, modifier: Modifier = Modifier) {
     AnimatedVisibility(
         modifier = modifier,
-        visible = message != null,
+        visible = visible,
         enter = slideInVertically(initialOffsetY = { -it - 24 }) + fadeIn(),
         exit = slideOutVertically(targetOffsetY = { -it - 24 }) + fadeOut()
     ) {
@@ -176,7 +179,7 @@ private fun TopMessagePill(message: String?, modifier: Modifier = Modifier) {
         ) {
             Text(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                text = message.orEmpty(),
+                text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
