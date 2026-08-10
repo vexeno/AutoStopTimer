@@ -1,6 +1,7 @@
 package com.vexeno.autostoptimer.presentation
 
 import android.app.Application
+import android.graphics.drawable.Drawable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -220,6 +221,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 loadTasks()
             }
         }
+    }
+
+    fun iconForPackage(packageName: String): Drawable {
+        apps.firstOrNull { it.packageName == packageName }?.let { return it.icon }
+        val packageManager = getApplication<Application>().packageManager
+        return runCatching { packageManager.getApplicationIcon(packageName) }
+            .getOrElse { packageManager.defaultActivityIcon }
     }
 
     fun deleteTask(task: StopTask) {

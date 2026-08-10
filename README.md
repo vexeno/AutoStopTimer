@@ -46,10 +46,11 @@
 
 ## 当前版本
 
-`0.4.0`
+`0.5.0`
 
 ### 最近更新
 
+- `0.5.0`：优化最近选择卡片宽度与省略显示；任务列表显示目标 App 图标；状态标签更清晰；合并为“删除任务”单一操作。
 - `0.4.0`：首页/创建页新增最近选择快捷入口；首页新增下一任务倒计时提示。
 - `0.3.2`：设置页新增关于卡片，显示应用说明、版本号与 GitHub 仓库链接。
 - `0.3.1`：应用选择列表纳入系统应用，并提供全部 / 用户应用 / 系统应用筛选。
@@ -87,7 +88,7 @@ app/build/outputs/apk/release/app-release.apk
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-> minSdk 26，targetSdk 34，versionName `0.4.0`。
+> minSdk 26，targetSdk 34，versionName `0.5.0`。
 
 ## 技术栈
 

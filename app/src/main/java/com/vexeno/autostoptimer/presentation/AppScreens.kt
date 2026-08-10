@@ -3,6 +3,7 @@ package com.vexeno.autostoptimer.presentation
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import com.vexeno.autostoptimer.BuildConfig
 import androidx.compose.animation.Crossfade
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -74,6 +76,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.vexeno.autostoptimer.domain.model.DurationUnit
@@ -287,6 +290,7 @@ private fun RecentAppsSection(recentApps: List<RecentApp>, onSelect: (RecentApp)
 private fun RecentAppChip(app: RecentApp, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
+            .width(148.dp)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -297,10 +301,17 @@ private fun RecentAppChip(app: RecentApp, onClick: () -> Unit) {
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(text = app.label, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = app.label,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Text(
                 text = appTypeText(app.isSystemApp) + " · " + app.packageName,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -631,7 +642,7 @@ private fun TaskListPage(viewModel: MainViewModel) {
                 ) { task ->
                     TaskCard(
                         task = task,
-                        onCancel = { viewModel.cancelTask(task) },
+                        icon = viewModel.iconForPackage(task.packageName),
                         onDelete = { viewModel.deleteTask(task) }
                     )
                 }
@@ -641,34 +652,72 @@ private fun TaskListPage(viewModel: MainViewModel) {
 }
 
 @Composable
-private fun TaskCard(task: StopTask, onCancel: () -> Unit, onDelete: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        InfoCard(
-            title = task.appName,
-            body = "${task.packageName}\n${taskStatusText(task.status)} · 触发时间 ${formatTime(task.triggerAtMillis)}\n剩余 ${remainingTimeText(task.triggerAtMillis)}"
+private fun TaskHeader(task: StopTask, icon: Drawable) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        tonalElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            AndroidView(
+                modifier = Modifier.size(42.dp),
+                factory = { context -> ImageView(context).apply { setImageDrawable(icon) } },
+                update = { imageView -> imageView.setImageDrawable(icon) }
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = task.appName,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = task.packageName,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            StatusPill(task.status)
+        }
+    }
+}
+
+@Composable
+private fun StatusPill(status: TaskStatus) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = statusContainerColor(status),
+        contentColor = statusTextColor(status)
+    ) {
+        Text(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            text = taskStatusText(status),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold
         )
+    }
+}
+
+@Composable
+private fun TaskCard(task: StopTask, icon: Drawable, onDelete: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TaskHeader(task = task, icon = icon)
+        LowPowerBanner("触发时间 ${formatTime(task.triggerAtMillis)}\n${taskTimingText(task)}")
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (task.status == TaskStatus.PENDING || task.status == TaskStatus.RUNNING) {
-                OutlinedButton(onClick = onCancel, shape = RoundedCornerShape(22.dp)) {
-                    Text("取消任务")
-                }
-            }
             OutlinedButton(onClick = onDelete, shape = RoundedCornerShape(22.dp)) {
-                Text("删除记录")
+                Text("删除任务")
             }
         }
-        Text(
-            text = if (task.status == TaskStatus.PENDING || task.status == TaskStatus.RUNNING) {
-                "取消会停止本次倒计时并保留已取消记录；删除会永久移除记录和执行日志。"
-            } else {
-                "删除会永久移除该任务记录和关联的执行日志。"
-            },
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.bodySmall
-        )
     }
 }
 
@@ -1097,6 +1146,32 @@ private fun taskStatusText(status: TaskStatus): String = when (status) {
     TaskStatus.RUNNING -> "执行中"
     TaskStatus.COMPLETED -> "已完成"
     TaskStatus.FAILED -> "失败"
+    TaskStatus.CANCELLED -> "已取消"
+}
+
+@Composable
+private fun statusContainerColor(status: TaskStatus): Color = when (status) {
+    TaskStatus.PENDING,
+    TaskStatus.RUNNING -> MaterialTheme.colorScheme.primaryContainer
+    TaskStatus.COMPLETED -> Color(0xFFD7EAD8)
+    TaskStatus.FAILED -> MaterialTheme.colorScheme.errorContainer
+    TaskStatus.CANCELLED -> MaterialTheme.colorScheme.surface
+}
+
+@Composable
+private fun statusTextColor(status: TaskStatus): Color = when (status) {
+    TaskStatus.PENDING,
+    TaskStatus.RUNNING -> MaterialTheme.colorScheme.onPrimaryContainer
+    TaskStatus.COMPLETED -> Color(0xFF2F5F35)
+    TaskStatus.FAILED -> MaterialTheme.colorScheme.onErrorContainer
+    TaskStatus.CANCELLED -> MaterialTheme.colorScheme.onSurface
+}
+
+private fun taskTimingText(task: StopTask): String = when (task.status) {
+    TaskStatus.PENDING,
+    TaskStatus.RUNNING -> "剩余 ${remainingTimeText(task.triggerAtMillis)}"
+    TaskStatus.COMPLETED -> "已完成"
+    TaskStatus.FAILED -> "失败${task.lastError?.let { "：$it" } ?: ""}"
     TaskStatus.CANCELLED -> "已取消"
 }
 
