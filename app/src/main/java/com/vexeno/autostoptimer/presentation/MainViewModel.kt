@@ -129,7 +129,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ?: InstalledApp(
                 label = app.label,
                 packageName = app.packageName,
-                icon = getApplication<Application>().packageManager.defaultActivityIcon,
+                icon = iconForPackage(app.packageName),
                 isSystemApp = app.isSystemApp
             )
         selectApp(installedApp)
