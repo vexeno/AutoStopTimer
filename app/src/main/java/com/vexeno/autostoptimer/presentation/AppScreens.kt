@@ -80,6 +80,7 @@ import com.vexeno.autostoptimer.domain.model.DurationUnit
 import com.vexeno.autostoptimer.domain.model.ExecutionLog
 import com.vexeno.autostoptimer.domain.model.ExecutorType
 import com.vexeno.autostoptimer.domain.model.InstalledApp
+import com.vexeno.autostoptimer.domain.model.RecentApp
 import com.vexeno.autostoptimer.domain.model.StopTask
 import com.vexeno.autostoptimer.domain.model.TaskStatus
 import com.vexeno.autostoptimer.presentation.theme.ThemePreset
@@ -177,8 +178,22 @@ private fun HomePage(viewModel: MainViewModel) {
                 onAuthorize = viewModel::requestShizukuPermission
             )
         }
+        viewModel.nextPendingTask?.let { task ->
+            item {
+                NextTaskCard(
+                    task = task,
+                    onOpenTasks = { viewModel.selectTab(MainTab.Tasks) }
+                )
+            }
+        }
         item {
             LowPowerBanner("无常驻服务；任务通过 AlarmManager 唤醒，执行后立即退出。")
+        }
+        item {
+            RecentAppsSection(
+                recentApps = viewModel.recentApps,
+                onSelect = viewModel::selectRecentApp
+            )
         }
         item {
             Button(
@@ -190,6 +205,42 @@ private fun HomePage(viewModel: MainViewModel) {
                 Icon(imageVector = Icons.Filled.Apps, contentDescription = null)
                 Spacer(modifier = Modifier.size(8.dp))
                 Text("选择应用")
+            }
+        }
+    }
+}
+
+@Composable
+private fun NextTaskCard(task: StopTask, onOpenTasks: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        tonalElevation = 2.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "下一次自动停止",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "还有 ${remainingTimeText(task.triggerAtMillis)} 将停止 ${task.appName}",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "${task.packageName} · 触发时间 ${formatTime(task.triggerAtMillis)}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                OutlinedButton(onClick = onOpenTasks, shape = RoundedCornerShape(18.dp)) {
+                    Text("查看任务")
+                }
             }
         }
     }
@@ -209,6 +260,49 @@ private fun LowPowerBanner(text: String) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface
         )
+    }
+}
+
+@Composable
+private fun RecentAppsSection(recentApps: List<RecentApp>, onSelect: (RecentApp) -> Unit) {
+    if (recentApps.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "最近选择",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            recentApps.forEach { app ->
+                RecentAppChip(app = app, onClick = { onSelect(app) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentAppChip(app: RecentApp, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(text = app.label, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = appTypeText(app.isSystemApp) + " · " + app.packageName,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
 }
 
@@ -365,6 +459,10 @@ private fun CreateTaskPage(viewModel: MainViewModel) {
         AppSelectorRow(
             app = app,
             onClick = { viewModel.selectTab(MainTab.Apps) }
+        )
+        RecentAppsSection(
+            recentApps = viewModel.recentApps,
+            onSelect = viewModel::selectRecentApp
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -984,7 +1082,9 @@ private fun EmptyState(text: String) {
     }
 }
 
-private fun appTypeText(app: InstalledApp): String = if (app.isSystemApp) "系统" else "用户"
+private fun appTypeText(app: InstalledApp): String = appTypeText(app.isSystemApp)
+
+private fun appTypeText(isSystemApp: Boolean): String = if (isSystemApp) "系统" else "用户"
 
 private fun executorText(type: ExecutorType): String = when (type) {
     ExecutorType.ROOT -> "Root 可用：将使用 su -c 执行 am force-stop。"

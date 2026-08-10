@@ -13,6 +13,7 @@ import com.vexeno.autostoptimer.domain.model.DurationUnit
 import com.vexeno.autostoptimer.domain.model.ExecutionLog
 import com.vexeno.autostoptimer.domain.model.ExecutorType
 import com.vexeno.autostoptimer.domain.model.InstalledApp
+import com.vexeno.autostoptimer.domain.model.RecentApp
 import com.vexeno.autostoptimer.domain.model.StopTask
 import com.vexeno.autostoptimer.domain.model.TaskStatus
 import com.vexeno.autostoptimer.executor.ShizukuExecutor
@@ -29,6 +30,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val tasks = mutableStateListOf<StopTask>()
     val logs = mutableStateListOf<ExecutionLog>()
     val appDebugLogs = mutableStateListOf<String>()
+    val recentApps = mutableStateListOf<RecentApp>()
 
     var selectedTab by mutableStateOf(MainTab.Home)
         private set
@@ -73,8 +75,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+    val nextPendingTask: StopTask?
+        get() = tasks
+            .filter { task ->
+                (task.status == TaskStatus.PENDING || task.status == TaskStatus.RUNNING) &&
+                    task.triggerAtMillis > System.currentTimeMillis()
+            }
+            .minByOrNull { it.triggerAtMillis }
+
     init {
         themeKey = appContainer.appThemeStore.getCurrent()
+        loadRecentApps()
         refreshAll()
     }
 
@@ -106,9 +117,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectApp(app: InstalledApp) {
+        rememberRecentApp(app)
         selectedApp = app
         selectedTab = MainTab.Create
         statusMessage = "已选择 ${app.label}"
+    }
+
+    fun selectRecentApp(app: RecentApp) {
+        val installedApp = apps.firstOrNull { it.packageName == app.packageName }
+            ?: InstalledApp(
+                label = app.label,
+                packageName = app.packageName,
+                icon = getApplication<Application>().packageManager.defaultActivityIcon,
+                isSystemApp = app.isSystemApp
+            )
+        selectApp(installedApp)
+    }
+
+    fun loadRecentApps() {
+        recentApps.clear()
+        recentApps.addAll(appContainer.recentAppStore.getRecent())
+    }
+
+    private fun rememberRecentApp(app: InstalledApp) {
+        recentApps.clear()
+        recentApps.addAll(appContainer.recentAppStore.remember(app))
     }
 
     fun updateDurationValue(value: String) {
@@ -172,7 +205,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appContainer.taskScheduler.schedule(taskId, triggerAtMillis)
             withContext(Dispatchers.Main) {
                 statusMessage = "已创建 ${app.label} 的定时任务"
-                selectedTab = MainTab.Tasks
+                selectedTab = MainTab.Home
                 selectedApp = null
                 loadTasks()
             }
