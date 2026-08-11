@@ -7,6 +7,13 @@
 - 不依赖任何云服务或账号。
 - 不做常驻清理工具；仅在存在未完成定时任务时启用低打扰前台守护通知。
 
+## 应用截图
+
+<p align="center">
+  <img src="https://cdn.nodeimage.com/i/YmA0hWaN29kEHUhFaDzum5825PxojFPC.webp" alt="AutoStop Timer 首页与任务界面截图" width="42%" />
+  <img src="https://cdn.nodeimage.com/i/qLn65nYGewsYmmHnfb7T8FXZF9qar4Bz.webp" alt="AutoStop Timer 可靠性与保活设置截图" width="42%" />
+</p>
+
 ## 适合场景
 
 - 睡前听 ASMR / 音乐 / 播客，到点自动停止目标 App。
