@@ -4,12 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.vexeno.autostoptimer.app.AppContainer
 import com.vexeno.autostoptimer.app.AppDebugLogStore
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import com.vexeno.autostoptimer.service.TaskGuardService
 
 class TaskTriggerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -19,18 +15,13 @@ class TaskTriggerReceiver : BroadcastReceiver() {
             return
         }
 
-        val pendingResult = goAsync()
         val debugLogStore = AppDebugLogStore(context)
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try {
-                debugLogStore.append("receiver execute taskId=$taskId")
-                AppContainer(context, debugLogStore).taskExecutionManager.execute(taskId)
-            } catch (throwable: Throwable) {
-                debugLogStore.appendThrowable("receiver failed taskId=$taskId", throwable)
-                Log.e(TAG, "Failed to execute taskId=$taskId", throwable)
-            } finally {
-                pendingResult.finish()
-            }
+        runCatching {
+            debugLogStore.append("receiver start guard taskId=$taskId")
+            TaskGuardService.start(context, taskId)
+        }.onFailure { throwable ->
+            debugLogStore.appendThrowable("receiver failed taskId=$taskId", throwable)
+            Log.e(TAG, "Failed to start guard for taskId=$taskId", throwable)
         }
     }
 

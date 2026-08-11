@@ -19,6 +19,8 @@ import com.vexeno.autostoptimer.domain.model.StopTask
 import com.vexeno.autostoptimer.domain.model.TaskStatus
 import com.vexeno.autostoptimer.executor.ShizukuExecutor
 import com.vexeno.autostoptimer.presentation.theme.ThemePreset
+import com.vexeno.autostoptimer.scheduler.TaskRecoveryWorker
+import com.vexeno.autostoptimer.service.TaskGuardService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,6 +60,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var shizukuStatus by mutableStateOf("正在检测 Shizuku")
         private set
     var themeKey by mutableStateOf(ThemePreset.DEFAULT)
+        private set
+    var reliabilityStatus by mutableStateOf(appContainer.powerPolicyHelper.status())
+        private set
+    var hideFromRecents by mutableStateOf(appContainer.appSettingsStore.isHideFromRecentsEnabled())
         private set
 
     val filteredApps: List<InstalledApp>
@@ -107,6 +113,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setTheme(preset: ThemePreset) {
         themeKey = preset
         appContainer.appThemeStore.setCurrent(preset)
+    }
+
+    fun updateHideFromRecents(value: Boolean) {
+        hideFromRecents = value
+        appContainer.appSettingsStore.setHideFromRecentsEnabled(value)
+        statusMessage = if (value) "已隐藏最近任务卡片" else "已显示最近任务卡片"
     }
 
     fun updateSearchQuery(query: String) {
@@ -204,6 +216,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             appContainer.taskScheduler.schedule(taskId, triggerAtMillis)
+            TaskRecoveryWorker.enqueue(getApplication())
+            TaskGuardService.start(getApplication())
             withContext(Dispatchers.Main) {
                 statusMessage = "已创建 ${app.label} 的定时任务"
                 selectedTab = MainTab.Tasks
@@ -216,6 +230,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun cancelTask(task: StopTask) {
         viewModelScope.launch(Dispatchers.IO) {
             appContainer.taskExecutionManager.cancelTask(task.id)
+            TaskGuardService.refresh(getApplication())
             withContext(Dispatchers.Main) {
                 statusMessage = "已取消 ${task.appName} 的任务"
                 loadTasks()
@@ -236,6 +251,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val result = runCatching {
                 appContainer.taskExecutionManager.deleteTask(task.id)
+                TaskGuardService.refresh(getApplication())
             }
             if (result.isFailure) {
                 withContext(Dispatchers.Main) {
@@ -247,10 +263,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshAll() {
+        refreshReliabilityStatus()
         refreshExecutor()
         loadTasks()
         loadLogs()
         loadAppDebugLogs()
+    }
+
+    fun refreshReliabilityStatus() {
+        reliabilityStatus = appContainer.powerPolicyHelper.status()
+    }
+
+    fun openNotificationSettings() {
+        appContainer.powerPolicyHelper.openNotificationSettings()
+        statusMessage = "已打开通知设置，请允许 AutoStop Timer 通知"
+    }
+
+    fun openExactAlarmSettings() {
+        appContainer.powerPolicyHelper.openExactAlarmSettings()
+        statusMessage = "已打开精确闹钟设置，请允许精确闹钟"
+    }
+
+    fun requestIgnoreBatteryOptimizations() {
+        appContainer.powerPolicyHelper.requestIgnoreBatteryOptimizations()
+        statusMessage = "已打开电池优化设置，请选择允许或无限制"
+    }
+
+    fun openAppDetailsSettings() {
+        appContainer.powerPolicyHelper.openAppDetailsSettings()
+        statusMessage = "已打开应用详情，请检查自启动、后台运行与电池策略"
     }
 
     fun refreshExecutor() {

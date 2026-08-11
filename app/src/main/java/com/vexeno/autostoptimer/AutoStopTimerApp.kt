@@ -3,6 +3,7 @@ package com.vexeno.autostoptimer
 import android.app.Application
 import com.vexeno.autostoptimer.app.AppContainer
 import com.vexeno.autostoptimer.app.AppDebugLogStore
+import com.vexeno.autostoptimer.scheduler.TaskRecoveryWorker
 
 class AutoStopTimerApp : Application() {
     lateinit var appContainer: AppContainer
@@ -17,5 +18,6 @@ class AutoStopTimerApp : Application() {
             defaultHandler?.uncaughtException(thread, throwable)
         }
         appContainer = AppContainer(this, debugLogStore)
+        TaskRecoveryWorker.enqueue(this)
     }
 }

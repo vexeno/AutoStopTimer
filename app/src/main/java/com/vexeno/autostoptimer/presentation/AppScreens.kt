@@ -237,7 +237,7 @@ private fun HomePage(viewModel: MainViewModel) {
             }
         }
         item {
-            LowPowerBanner("无常驻服务；任务通过 AlarmManager 唤醒，执行后立即退出。")
+            LowPowerBanner("有未完成任务时启用低打扰前台服务守护；任务完成后自动退出。")
         }
         item {
             RecentAppsSection(
@@ -783,7 +783,8 @@ private fun SettingsPage(viewModel: MainViewModel) {
         settingsView = when (settingsView) {
             SettingsView.EXECUTION_LOG,
             SettingsView.DEBUG_LOG -> SettingsView.LOGS
-            SettingsView.LOGS -> null
+            SettingsView.LOGS,
+            SettingsView.RELIABILITY -> null
             null -> null
         }
     }
@@ -795,12 +796,17 @@ private fun SettingsPage(viewModel: MainViewModel) {
         when (view) {
             null -> SettingsHomePage(
                 viewModel = viewModel,
+                onOpenReliability = { settingsView = SettingsView.RELIABILITY },
                 onOpenLogs = { settingsView = SettingsView.LOGS }
             )
             SettingsView.LOGS -> LogHubPage(
                 viewModel = viewModel,
                 onBack = { settingsView = null },
                 onOpen = { settingsView = it }
+            )
+            SettingsView.RELIABILITY -> ReliabilityPage(
+                viewModel = viewModel,
+                onBack = { settingsView = null }
             )
             SettingsView.EXECUTION_LOG -> LogDetailPage(
                 viewModel = viewModel,
@@ -817,7 +823,7 @@ private fun SettingsPage(viewModel: MainViewModel) {
 }
 
 @Composable
-private fun SettingsHomePage(viewModel: MainViewModel, onOpenLogs: () -> Unit) {
+private fun SettingsHomePage(viewModel: MainViewModel, onOpenReliability: () -> Unit, onOpenLogs: () -> Unit) {
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -847,6 +853,12 @@ private fun SettingsHomePage(viewModel: MainViewModel, onOpenLogs: () -> Unit) {
             }
         }
         SettingsEntryCard(
+            title = "可靠性与保活",
+            subtitle = if (viewModel.reliabilityStatus.isReady) "关键权限已就绪" else "检查通知、精确闹钟、电池无限制与厂商后台设置",
+            count = reliabilityReadyCount(viewModel),
+            onClick = onOpenReliability
+        )
+        SettingsEntryCard(
             title = "日志",
             subtitle = "执行日志与诊断日志",
             count = viewModel.logs.size + viewModel.appDebugLogs.size,
@@ -854,6 +866,133 @@ private fun SettingsHomePage(viewModel: MainViewModel, onOpenLogs: () -> Unit) {
         )
         AboutCard()
     }
+}
+
+@Composable
+private fun ReliabilityPage(viewModel: MainViewModel, onBack: () -> Unit) {
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    LaunchedEffect(Unit) {
+        viewModel.refreshReliabilityStatus()
+    }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshReliabilityStatus()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(imageVector = Icons.Filled.ArrowBack, contentDescription = "返回")
+            }
+            Text(
+                text = "可靠性与保活",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = viewModel::refreshReliabilityStatus, shape = RoundedCornerShape(18.dp)) {
+                Text("刷新")
+            }
+        }
+        InfoCard(
+            title = if (viewModel.reliabilityStatus.isReady) "关键权限已就绪" else "建议补全关键权限",
+            body = "有未完成任务时，AutoStop Timer 会启动一条低打扰前台通知守护任务；任务全部完成或取消后自动停止。",
+            icon = "R"
+        )
+        SwitchRow(
+            title = "隐藏最近任务卡片",
+            subtitle = "开启后 AutoStop Timer 会从最近任务列表中隐藏，降低误滑清理概率；不影响系统是否会回收进程。",
+            checked = viewModel.hideFromRecents,
+            onCheckedChange = viewModel::updateHideFromRecents
+        )
+        ReliabilityActionCard(
+            title = "通知权限",
+            subtitle = "任务期间前台服务需要显示低打扰通知。",
+            ready = viewModel.reliabilityStatus.isNotificationAllowed,
+            actionText = "打开通知设置",
+            onClick = viewModel::openNotificationSettings
+        )
+        ReliabilityActionCard(
+            title = "精确闹钟",
+            subtitle = "允许后可使用 setExactAndAllowWhileIdle 尽量按时触发。",
+            ready = viewModel.reliabilityStatus.canScheduleExactAlarms,
+            actionText = "打开精确闹钟设置",
+            onClick = viewModel::openExactAlarmSettings
+        )
+        ReliabilityActionCard(
+            title = "电池无限制 / 不优化",
+            subtitle = "降低 Doze 与系统省电策略导致的延迟或漏执行。",
+            ready = viewModel.reliabilityStatus.isIgnoringBatteryOptimizations,
+            actionText = "请求电池无限制",
+            onClick = viewModel::requestIgnoreBatteryOptimizations
+        )
+        ReliabilityActionCard(
+            title = "厂商后台设置",
+            subtitle = "小米/华为/OPPO/vivo/三星等系统请手动允许自启动、后台运行，并在最近任务中锁定本应用。此项无法通用检测。",
+            ready = false,
+            actionText = "打开应用详情",
+            onClick = viewModel::openAppDetailsSettings
+        )
+    }
+}
+
+@Composable
+private fun ReliabilityActionCard(
+    title: String,
+    subtitle: String,
+    ready: Boolean,
+    actionText: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusPill(if (ready) TaskStatus.COMPLETED else TaskStatus.PENDING)
+                Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                OutlinedButton(onClick = onClick, shape = RoundedCornerShape(18.dp)) {
+                    Text(actionText)
+                }
+            }
+        }
+    }
+}
+
+private fun reliabilityReadyCount(viewModel: MainViewModel): Int {
+    val status = viewModel.reliabilityStatus
+    return listOf(
+        status.isNotificationAllowed,
+        status.canScheduleExactAlarms,
+        status.isIgnoringBatteryOptimizations
+    ).count { it }
 }
 
 @Composable
@@ -892,7 +1031,7 @@ private fun LogHubPage(
     }
 }
 
-enum class SettingsView { LOGS, EXECUTION_LOG, DEBUG_LOG }
+enum class SettingsView { RELIABILITY, LOGS, EXECUTION_LOG, DEBUG_LOG }
 
 @Composable
 private fun AboutCard() {

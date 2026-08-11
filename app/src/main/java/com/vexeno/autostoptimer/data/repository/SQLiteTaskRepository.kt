@@ -53,12 +53,25 @@ class SQLiteTaskRepository(context: Context) : TaskRepository {
         AutoStopDatabaseHelper.TABLE_TASKS,
         null,
         "${AutoStopDatabaseHelper.COLUMN_STATUS} IN (?, ?)",
-        arrayOf(TaskStatus.PENDING.name, TaskStatus.RUNNING.name),
+        activeStatusArgs(),
         null,
         null,
         "${AutoStopDatabaseHelper.COLUMN_TRIGGER_AT_MILLIS} ASC"
     ).use { cursor ->
         buildListFromCursor(cursor)
+    }
+
+    override fun hasActiveTasks(): Boolean = helper.readableDatabase.query(
+        AutoStopDatabaseHelper.TABLE_TASKS,
+        arrayOf(AutoStopDatabaseHelper.COLUMN_TASK_ID),
+        "${AutoStopDatabaseHelper.COLUMN_STATUS} IN (?, ?)",
+        activeStatusArgs(),
+        null,
+        null,
+        null,
+        "1"
+    ).use { cursor ->
+        cursor.moveToFirst()
     }
 
     override fun delete(taskId: Long): Int {
@@ -120,6 +133,11 @@ class SQLiteTaskRepository(context: Context) : TaskRepository {
         put(AutoStopDatabaseHelper.COLUMN_LAST_ERROR, task.lastError)
         put(AutoStopDatabaseHelper.COLUMN_RECOVERED_AFTER_BOOT, if (task.isRecoveredAfterBoot) 1 else 0)
     }
+
+    private fun activeStatusArgs(): Array<String> = arrayOf(
+        TaskStatus.PENDING.name,
+        TaskStatus.RUNNING.name
+    )
 
     private fun buildListFromCursor(cursor: Cursor): List<StopTask> {
         val tasks = mutableListOf<StopTask>()

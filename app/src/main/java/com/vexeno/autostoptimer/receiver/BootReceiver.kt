@@ -4,11 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.vexeno.autostoptimer.app.AppContainer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import com.vexeno.autostoptimer.app.AppDebugLogStore
+import com.vexeno.autostoptimer.scheduler.TaskRecoveryWorker
+import com.vexeno.autostoptimer.service.TaskGuardService
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -16,16 +14,13 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
 
-        val pendingResult = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try {
-                AppContainer(context).taskExecutionManager.recoverPendingTasks()
-                Log.i(TAG, "Recovered pending tasks after boot")
-            } catch (throwable: Throwable) {
-                Log.e(TAG, "Failed to recover pending tasks", throwable)
-            } finally {
-                pendingResult.finish()
-            }
+        runCatching {
+            AppDebugLogStore(context).append("boot receiver start guard")
+            TaskRecoveryWorker.enqueue(context)
+            TaskGuardService.start(context)
+            Log.i(TAG, "Started task guard after boot")
+        }.onFailure { throwable ->
+            Log.e(TAG, "Failed to start task guard after boot", throwable)
         }
     }
 

@@ -12,6 +12,8 @@ interface TaskRepository {
 
     fun getPendingTasks(): List<StopTask>
 
+    fun hasActiveTasks(): Boolean
+
     fun delete(taskId: Long): Int
 
     fun updateStatus(taskId: Long, status: TaskStatus, lastError: String? = null): Int

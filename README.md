@@ -5,7 +5,7 @@
 - 无网络、无分析、无广告、不收集任何用户数据。
 - 数据全部存在本机 SQLite，不上传任何地方。
 - 不依赖任何云服务或账号。
-- 不做常驻清理工具；只在倒计时到点时唤醒执行一次。
+- 不做常驻清理工具；仅在存在未完成定时任务时启用低打扰前台守护通知。
 
 ## 适合场景
 
@@ -16,7 +16,7 @@
 
 ## 工作原理
 
-任务通过 `AlarmManager` 调度，到点由 `BroadcastReceiver` 唤醒，在后台对目标包名执行 `am force-stop <package>`。App 执行完立即退出，不做常驻前台服务。
+任务通过 `AlarmManager` 调度，到点由 `BroadcastReceiver` 唤醒任务守护服务，在前台服务窗口内对目标包名执行 `am force-stop <package>`。有未完成任务时会显示低打扰守护通知，任务完成或删除后自动收起；`WorkManager` 会周期性巡检并补偿可能漏触发的任务。
 
 ### 执行器优先级
 
@@ -40,16 +40,20 @@
 - 设置页可切换多套柔和低饱和主题色。
 - 日志收纳为设置页的二级界面，可查看执行日志与诊断日志。
 - 设置页包含关于卡片，显示应用说明、版本号和仓库链接。
-- 开机后自动恢复未触发的任务并重新调度。
+- 可靠性与保活页可检查通知、精确闹钟、电池无限制，并提供厂商后台设置入口。
+- 支持按用户偏好隐藏最近任务卡片，降低误滑清理概率。
+- 有未完成任务时启用低打扰前台守护通知；任务完成、取消或删除后自动收起。
+- 开机后自动恢复未触发的任务并重新调度，WorkManager 周期巡检补偿漏触发。
 
 > 停止系统应用可能影响蓝牙、通知、设置或其他系统功能，请只对自己明确了解的包使用。
 
 ## 当前版本
 
-`0.5.5`
+`0.5.6`
 
 ### 最近更新
 
+- `0.5.6`：新增任务窗口前台守护服务；新增可靠性与保活设置页；支持通知/精确闹钟/电池无限制引导；新增 WorkManager 补偿巡检；新增隐藏最近任务卡片开关；优化任务完成、取消、删除后的守护通知收起速度。
 - `0.5.5`：设置页二级日志支持系统返回键逐级返回；返回按钮改为图标样式。
 - `0.5.4`：主题色恢复在设置页主界面展示；设置子页面增加轻微切换动画；关于里的 GitHub 链接可点击打开。
 - `0.5.3`：设置页整理为入口列表，日志改为二级页面，移除重复的系统服务卡片。
@@ -93,7 +97,7 @@ app/build/outputs/apk/release/app-release.apk
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-> minSdk 26，targetSdk 34，versionName `0.5.5`。
+> minSdk 26，targetSdk 34，versionName `0.5.6`。
 
 ## 技术栈
 
@@ -101,7 +105,8 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 - Compose BOM `2022.10.00`，Kotlin 1.7.20，Compiler Extension `1.3.2`
 - MVVM（`MainViewModel` + Compose 状态）
 - 本地 SQLite（自定义 `SQLiteOpenHelper`，无 Room）
-- `AlarmManager` + `BroadcastReceiver` 调度
+- `AlarmManager` + `BroadcastReceiver` + 前台服务任务窗口调度
+- `WorkManager` 周期巡检补偿
 - Shizuku `api` / `provider` `13.1.5`
 
 ## 项目结构
@@ -113,7 +118,7 @@ app/src/main/java/com/vexeno/autostoptimer/
 ├─ app/                         # AppContainer、调试日志、主题偏好存储
 ├─ domain/                      # 接口与模型（CommandExecutor、ExecResult、StopTask...）
 ├─ executor/                    # 执行器实现（Root / Shizuku / Resolver / ShellRunner）
-├─ scheduler/                   # AlarmManager 调度与任务执行管理
+├─ scheduler/                   # AlarmManager 调度、任务执行管理、WorkManager 补偿巡检
 ├─ receiver/                    # 触发接收器、开机恢复
 ├─ data/                        # SQLite 仓库与 DBHelper
 └─ presentation/                # Compose UI、ViewModel 与主题预设

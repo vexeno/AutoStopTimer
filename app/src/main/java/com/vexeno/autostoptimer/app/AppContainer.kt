@@ -23,7 +23,9 @@ class AppContainer(
     val taskScheduler: TaskScheduler = TaskScheduler(appContext)
     val appDebugLogStore: AppDebugLogStore = debugLogStore
     val appThemeStore: AppThemeStore = AppThemeStore(appContext)
+    val appSettingsStore: AppSettingsStore = AppSettingsStore(appContext)
     val recentAppStore: RecentAppStore = RecentAppStore(appContext)
+    val powerPolicyHelper: PowerPolicyHelper = PowerPolicyHelper(appContext)
     val shizukuExecutor = ShizukuExecutor(debugLogStore)
     private val executors: List<CommandExecutor> = listOf(
         RootExecutor(),
